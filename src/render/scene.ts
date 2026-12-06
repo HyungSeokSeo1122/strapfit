@@ -38,77 +38,6 @@ export interface Placement {
 }
 
 /**
- * 위 핀을 반대쪽 혼으로 옮긴 위치 (cutout 좌표).
- * 오른손 기타를 왼손으로(또는 그 반대로) 메면 기타가 위아래로 뒤집혀서 위 핀이 아래쪽 혼에 온다.
- * 지미 헨드릭스처럼 핀을 위로 올라온 혼으로 옮겨 단 것으로 친다.
- * 원래 핀이 자기 혼 끝에서 떨어진 만큼, 반대쪽 혼 끝에서 같은 만큼 떨어진 곳에 둔다.
- */
-const altPinCache = new WeakMap<Guitar, Pt | null>();
-function flippedTopPin(g: Guitar): Pt | null {
-  if (altPinCache.has(g)) return altPinCache.get(g)!;
-  let out: Pt | null = null;
-  try {
-    out = findFlippedTopPin(g);
-  } catch (e) {
-    console.error(e);
-  }
-  altPinCache.set(g, out);
-  return out;
-}
-
-function findFlippedTopPin(g: Guitar): Pt | null {
-  const { cutout, axis } = g;
-  const c = axis.center;
-  let d = axis.dir;
-  if (dot(sub(g.pinBottom, c), d) > 0) d = mul(d, -1); // d: 헤드 쪽
-  const n = perp(d);
-  const rel = sub(g.pinTop, c);
-  const aT = dot(rel, d),
-    qT = dot(rel, n);
-  const sgn = Math.sign(qT);
-  // 위 핀이 거의 가운데 줄 위에 있으면 뒤집어도 위치가 같다
-  if (Math.abs(qT) < axis.lengthPx * 0.04) return null;
-  const minQ = Math.abs(qT) * 0.5;
-  // 헤드(줄감개)가 혼으로 잡히지 않게 바디 근처만 본다
-  const maxA = aT + axis.lengthPx * 0.15;
-
-  const w = cutout.width,
-    h = cutout.height;
-  const data = cutout.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h).data;
-  const solid = (x: number, y: number) => {
-    const xi = Math.round(x),
-      yi = Math.round(y);
-    return xi >= 0 && yi >= 0 && xi < w && yi < h && data[(yi * w + xi) * 4 + 3] > 128;
-  };
-  // 양쪽 혼 끝: 가운데 줄에서 충분히 떨어진 곳 중 헤드 쪽으로 가장 멀리 나간 점
-  let tipSame: { a: number; q: number } | null = null;
-  let tipOther: { a: number; q: number } | null = null;
-  for (let y = 0; y < h; y += 2) {
-    for (let x = 0; x < w; x += 2) {
-      if (data[(y * w + x) * 4 + 3] <= 128) continue;
-      const v = { x: x - c.x, y: y - c.y };
-      const a = dot(v, d),
-        q = dot(v, n);
-      if (a > maxA) continue;
-      if (q * sgn > minQ) {
-        if (!tipSame || a > tipSame.a) tipSame = { a, q };
-      } else if (-q * sgn > minQ) {
-        if (!tipOther || a > tipOther.a) tipOther = { a, q };
-      }
-    }
-  }
-  if (!tipSame || !tipOther) return null;
-  // 같은 거리만큼 반대쪽에 (가로 방향은 거울처럼)
-  let a = tipOther.a + (aT - tipSame.a);
-  const q = tipOther.q - (qT - tipSame.q);
-  const at = (a: number) => add(c, add(mul(d, a), mul(n, q)));
-  // 혼 밖으로 나가면 몸통 쪽으로 조금씩 들인다
-  for (let i = 0; i < 200 && !solid(at(a).x, at(a).y); i++) a -= 1;
-  const p = at(a);
-  return solid(p.x, p.y) ? p : null;
-}
-
-/**
  * 핀이 기타 바깥(빈 곳)에 찍혔으면 가장 가까운 기타 가장자리 조금 안쪽으로 옮긴다 (cutout 좌표).
  * 손가락으로 찍으면 가장자리에서 살짝 벗어나기 쉽고, 그러면 가죽 탭이 허공에 떠 보인다.
  */
@@ -191,16 +120,8 @@ export function placeGuitar(g: Guitar, body: Body, side: 1 | -1, drop = 0): Plac
   const bodyRef = applySim(base, localAt(0.24));
   const want = { x: -side * 0.03 * body.H, y: body.y(0.555) + drop };
   const sim: Similarity = { scale, angle, tx: want.x - bodyRef.x, ty: want.y - bodyRef.y };
-  let pinTop = applySim(sim, g.mount === 'pins' ? snapInside(g, g.pinTop) : g.pinTop);
-  if (g.mount === 'pins') {
-    // 위 핀이 넥 아래쪽으로 갔으면 (기타가 뒤집힌 경우) 위로 올라온 혼으로 옮긴다
-    let up = perp(target);
-    if (up.y > 0) up = mul(up, -1);
-    if (dot(sub(pinTop, applySim(sim, axis.center)), up) < 0) {
-      const alt = flippedTopPin(g);
-      if (alt) pinTop = applySim(sim, alt);
-    }
-  }
+  // 왼손으로 메도 핀은 사용자가 찍은 자리 그대로 (기타가 뒤집히면 넥 아래쪽에 오고, 그때 탭은 기타 뒤로 숨는다)
+  const pinTop = applySim(sim, g.mount === 'pins' ? snapInside(g, g.pinTop) : g.pinTop);
   return {
     sim,
     headDir: target,
