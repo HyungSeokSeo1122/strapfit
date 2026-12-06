@@ -252,6 +252,37 @@ function tabPath(ctx: CanvasRenderingContext2D, at: Pt, d: Pt, n: Pt, hw: number
   ctx.closePath();
 }
 
+/** 기타 사진의 불투명한 곳인지 (장면 좌표 p) */
+const alphaCache = new WeakMap<HTMLCanvasElement, Uint8ClampedArray>();
+function insideGuitar(g: Guitar, sim: Similarity, p: Pt): boolean {
+  const c = g.cutout;
+  let data = alphaCache.get(c);
+  if (!data) {
+    data = c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height).data;
+    alphaCache.set(c, data);
+  }
+  // 장면 → 사진 좌표 (회전·크기를 거꾸로)
+  const dx = p.x - sim.tx,
+    dy = p.y - sim.ty;
+  const cs = Math.cos(-sim.angle) / sim.scale,
+    sn = Math.sin(-sim.angle) / sim.scale;
+  const x = Math.round(cs * dx - sn * dy),
+    y = Math.round(sn * dx + cs * dy);
+  return x >= 0 && y >= 0 && x < c.width && y < c.height && data[(y * c.width + x) * 4 + 3] > 128;
+}
+
+/** 핀에서 스트랩 쪽으로 뻗는 가죽 탭이 대부분 기타 몸통 위를 지나는지 → 그렇다면 실제로는 기타 뒤에 가려진다 */
+function tabBehindGuitar(g: Guitar, sim: Similarity, at: Pt, toward: Pt): boolean {
+  const d = norm(sub(toward, at));
+  let n = 0,
+    inside = 0;
+  for (let t = 2; t <= 6.2; t += 0.4) {
+    n++;
+    if (insideGuitar(g, sim, add(at, mul(d, t)))) inside++;
+  }
+  return inside / n > 0.35;
+}
+
 /** 핀에 걸린 스트랩 끝 가죽 탭(검정) + 핀. capOnly: 핀 둘레만 (나머지는 기타 뒤에 가려진 경우) */
 function drawStrapEnd(ctx: CanvasRenderingContext2D, at: Pt, toward: Pt, width: number, worldPerPx: number, capOnly = false) {
   const d = norm(sub(toward, at));
@@ -457,6 +488,10 @@ export function renderScene(ctx: CanvasRenderingContext2D, opts: SceneOptions, c
   // 5. 아래쪽 가죽 탭 (기타 뒤로 돌아 들어가므로 기타보다 먼저)
   const backToward = backCut.pts[0] ?? r.lm.shoulderStrap;
   drawStrapEnd(ctx, r.pl.pinBottom, backToward, W, worldPerPx);
+  // 위 핀이 넥 아래쪽에 있으면(왼손으로 뒤집어 멘 기타 등) 탭이 기타를 가로지르므로 기타 뒤에 그리고 핀 둘레만 앞에 보인다
+  const topToward = frontCut.pts[0] ?? r.lm.shoulderStrap;
+  const topBehind = g.mount === 'pins' && tabBehindGuitar(g, r.pl.sim, r.pl.pinTop, topToward);
+  if (topBehind) drawStrapEnd(ctx, r.pl.pinTop, topToward, W, worldPerPx);
 
   // 6. 기타
   const { sim } = r.pl;
@@ -475,7 +510,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, opts: SceneOptions, c
   if (g.mount === 'headstock' && r.headStrapStart) {
     drawHeadLace(ctx, r.pl.pinTop, r.pl.headDir, r.headStrapStart);
   } else {
-    drawStrapEnd(ctx, r.pl.pinTop, frontCut.pts[0] ?? r.lm.shoulderStrap, W, worldPerPx);
+    drawStrapEnd(ctx, r.pl.pinTop, topToward, W, worldPerPx, topBehind);
   }
   ctx.restore();
 }
