@@ -4,7 +4,8 @@ import { buildCutout, makeGuitar } from '../../guitar/build';
 import { DEFAULT_LENGTH_CM, type Guitar, type GuitarKind, type StrapMount } from '../../guitar/types';
 import type { Pt } from '../../lib/geometry';
 import { canvasToBlob, errorCode, loadPhoto, releaseCanvas } from '../../lib/image';
-import { blobToCanvas } from '../../storage/repo';
+import { blobToCanvas, type GuitarRecord } from '../../storage/repo';
+import { getAll } from '../../storage/db';
 import type { Outfit } from '../../render/clothes';
 import type { Gender } from '../../render/mannequin';
 import { t } from '../../strings';
@@ -32,6 +33,16 @@ interface Props {
   onDone: (g: Guitar) => Promise<void>;
 }
 
+/** 사진 데이터를 메모리 안의 새 사본으로 (못 읽으면 null → 캔버스에서 다시 만든다) */
+async function copyBlob(b: Blob | undefined): Promise<Blob | null> {
+  if (!b) return null;
+  try {
+    return new Blob([await b.arrayBuffer()], { type: b.type || 'image/jpeg' });
+  } catch {
+    return null;
+  }
+}
+
 export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, pinsOnly = false, onCancel, onDone }: Props) {
   const editing = !!initial;
   const onlyPins = editing && pinsOnly;
@@ -49,6 +60,8 @@ export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, pinsO
   const [errCode, setErrCode] = useState('');
   const [loadingInitial, setLoadingInitial] = useState(editing);
   const fileRef = useRef<HTMLInputElement>(null);
+  /** 고치기: 실제로 열어 본(읽을 수 있는) 원본 사진 데이터 */
+  const okPhoto = useRef<Blob | null>(null);
   // 촬영 가이드: 업로드 직전 한 번, 이후엔 "촬영 팁" 버튼으로
   const [guide, setGuide] = useState(() => !getFlag('shootGuideShown'));
   // 단계별 한 줄 안내: 첫 기타 등록을 마칠 때까지만
@@ -66,14 +79,26 @@ export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, pinsO
     if (!initial?.src) return;
     let alive = true;
     (async () => {
-      const ph = await blobToCanvas(initial.src!.photo);
-      const mk = await blobToCanvas(initial.src!.mask, ph.width, ph.height);
+      let src = initial.src!;
+      let ph: HTMLCanvasElement;
+      try {
+        ph = await blobToCanvas(src.photo);
+      } catch (e) {
+        // 들고 있던 사진 데이터가 못 쓰게 됐으면 저장소에서 다시 꺼낸다
+        console.warn(e);
+        const rec = (await getAll<GuitarRecord>('guitars')).find((r) => r.id === initial.id);
+        if (!rec) throw e;
+        src = { photo: rec.photo, mask: rec.mask, pins: rec.pins };
+        ph = await blobToCanvas(src.photo);
+      }
+      okPhoto.current = src.photo;
+      const mk = await blobToCanvas(src.mask, ph.width, ph.height);
       if (!alive) return;
       setPhoto(ph);
       setMask(mk);
       setKind(initial.kind);
       setMount(initial.mount);
-      setPins({ ...initial.src!.pins });
+      setPins({ ...src.pins });
       setLengthCm(initial.lengthCm);
       setName(initial.name);
       setLoadingInitial(false);
@@ -96,7 +121,8 @@ export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, pinsO
     setSaving('saving');
     try {
       const src = {
-        photo: initial?.src?.photo ?? (await canvasToBlob(photo, 'image/jpeg', 0.9)),
+        // iPhone: 저장소에서 꺼낸 사진 데이터는 같은 기록을 덮어쓰면 읽을 수 없게 된다 → 메모리 안의 새 사본으로 저장
+        photo: (await copyBlob(okPhoto.current ?? undefined)) ?? (await canvasToBlob(photo, 'image/jpeg', 0.9)),
         mask: await canvasToBlob(mask, 'image/png'),
         pins: { bottom: pins.bottom, top: pins.top },
       };
