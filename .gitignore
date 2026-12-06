@@ -1,0 +1,9 @@
+node_modules
+dist
+dev-dist
+.wrangler
+.DS_Store
+public/bg
+test-assets
+.claude
+SPEC.md

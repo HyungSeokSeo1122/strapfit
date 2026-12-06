@@ -1,0 +1,26 @@
+{
+  "name": "strapfit",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "icons": "pwa-assets-generator",
+    "deploy": "npm run build && wrangler pages deploy dist --project-name strapfit --branch main"
+  },
+  "dependencies": {
+    "@imgly/background-removal": "^1.7.0",
+    "preact": "^11.2.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@vite-pwa/assets-generator": "^2.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "wrangler": "^4.158.0"
+  },
+  "license": "AGPL-3.0-or-later"
+}
