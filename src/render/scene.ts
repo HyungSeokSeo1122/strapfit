@@ -108,6 +108,70 @@ function findFlippedTopPin(g: Guitar): Pt | null {
   return solid(p.x, p.y) ? p : null;
 }
 
+/**
+ * 핀이 기타 바깥(빈 곳)에 찍혔으면 가장 가까운 기타 가장자리 조금 안쪽으로 옮긴다 (cutout 좌표).
+ * 손가락으로 찍으면 가장자리에서 살짝 벗어나기 쉽고, 그러면 가죽 탭이 허공에 떠 보인다.
+ */
+const snapCache = new WeakMap<Guitar, Map<string, Pt>>();
+function snapInside(g: Guitar, p: Pt): Pt {
+  let m = snapCache.get(g);
+  if (!m) snapCache.set(g, (m = new Map()));
+  const key = `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+  const hit = m.get(key);
+  if (hit) return hit;
+  const c = g.cutout;
+  const w = c.width,
+    h = c.height;
+  const data = c.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h).data;
+  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && data[(y * w + x) * 4 + 3] > 200;
+  // 기타 긴 축을 따라 자른 단면의 폭 (넥·헤드처럼 가는 곳에는 핀이 없으니 그쪽으로 끌어가지 않는다)
+  const { center, dir: ad, minP, lengthPx: L } = g.axis;
+  const widthAt = new Float32Array(Math.ceil(L) + 2);
+  for (let y = 0; y < h; y += 2)
+    for (let x = 0; x < w; x += 2)
+      if (solid(x, y)) {
+        const i = Math.round((x - center.x) * ad.x + (y - center.y) * ad.y - minP);
+        if (i >= 0 && i < widthAt.length) widthAt[i] += 4;
+      }
+  // 단면 폭을 조금 부드럽게 (한 칸짜리 들쭉날쭉 없애기)
+  const thick = (x: number, y: number) => {
+    const i = Math.round((x - center.x) * ad.x + (y - center.y) * ad.y - minP);
+    let sum = 0,
+      n = 0;
+    for (let k = i - 4; k <= i + 4; k++)
+      if (k >= 0 && k < widthAt.length) {
+        sum += widthAt[k];
+        n++;
+      }
+    return n > 0 && sum / n > L * 0.12;
+  };
+  let out = p;
+  const px = Math.round(p.x),
+    py = Math.round(p.y);
+  if (!solid(px, py)) {
+    const R = Math.round(L * 0.05);
+    let best: Pt | null = null,
+      bd = Infinity;
+    for (let y = py - R; y <= py + R; y++)
+      for (let x = px - R; x <= px + R; x++) {
+        const d = (x - px) ** 2 + (y - py) ** 2;
+        if (d < bd && d <= R * R && solid(x, y) && thick(x, y)) {
+          bd = d;
+          best = { x, y };
+        }
+      }
+    if (best) {
+      // 가장자리에서 조금 더 안쪽 (핀이 기타 테두리 위에 박히게)
+      const dir = norm(sub(best, p));
+      const inset = Math.max(2, L * 0.006);
+      const q = add(best, mul(dir, inset));
+      out = solid(Math.round(q.x), Math.round(q.y)) ? q : best;
+    }
+  }
+  m.set(key, out);
+  return out;
+}
+
 /** 기타 사진을 뒤집지 않고 회전·크기·위치만 바꿔 마네킹에 건다. drop: 기본 위치보다 아래로 (cm) */
 export function placeGuitar(g: Guitar, body: Body, side: 1 | -1, drop = 0): Placement {
   const { axis } = g;
@@ -127,7 +191,7 @@ export function placeGuitar(g: Guitar, body: Body, side: 1 | -1, drop = 0): Plac
   const bodyRef = applySim(base, localAt(0.24));
   const want = { x: -side * 0.03 * body.H, y: body.y(0.555) + drop };
   const sim: Similarity = { scale, angle, tx: want.x - bodyRef.x, ty: want.y - bodyRef.y };
-  let pinTop = applySim(sim, g.pinTop);
+  let pinTop = applySim(sim, g.mount === 'pins' ? snapInside(g, g.pinTop) : g.pinTop);
   if (g.mount === 'pins') {
     // 위 핀이 넥 아래쪽으로 갔으면 (기타가 뒤집힌 경우) 위로 올라온 혼으로 옮긴다
     let up = perp(target);
@@ -140,7 +204,7 @@ export function placeGuitar(g: Guitar, body: Body, side: 1 | -1, drop = 0): Plac
   return {
     sim,
     headDir: target,
-    pinBottom: applySim(sim, g.pinBottom),
+    pinBottom: applySim(sim, snapInside(g, g.pinBottom)),
     pinTop,
     alongAxis: (t) => applySim(sim, localAt(t)),
   };
