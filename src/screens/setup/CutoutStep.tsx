@@ -40,6 +40,8 @@ export function CutoutStep({ photo, mask, onMask, onNext }: Props) {
   const [status, setStatus] = useState<Status>(mask ? { kind: 'idle' } : { kind: 'working', p: null });
   const [tool, setTool] = useState<'erase' | 'restore'>('erase');
   const [brush, setBrush] = useState(22); // 화면 기준 반지름(px)
+  /** 가장자리 부드럽기 0(딱 잘림)~100(가운데부터 서서히) */
+  const [soft, setSoft] = useState(0);
   const [version, setVersion] = useState(0);
   const [canUndo, setCanUndo] = useState(false);
   const [resultOnly, setResultOnly] = useState(false);
@@ -52,6 +54,8 @@ export function CutoutStep({ photo, mask, onMask, onNext }: Props) {
   const last = useRef<Pt | null>(null);
   const cursor = useRef<Pt | null>(null);
   const viewRef = useRef<View>({ s: 1, tx: 0, ty: 0 });
+  /** 한 번 칠하는 동안: 칠하기 전 마스크 알파와, 이번 획이 닿은 세기(겹쳐도 진해지지 않게 최댓값만 남긴다) */
+  const stroke = useRef<{ base: Uint8ClampedArray; hit: Uint8Array } | null>(null);
 
   const refreshCutout = (m: HTMLCanvasElement, rect?: { x: number; y: number; w: number; h: number }) => {
     if (!cutout.current) cutout.current = makeCanvas(photo.width, photo.height);
@@ -137,25 +141,54 @@ export function CutoutStep({ photo, mask, onMask, onNext }: Props) {
   }, []);
 
   const paint = (from: Pt, to: Pt) => {
-    if (!mask) return;
+    const st = stroke.current;
+    if (!mask || !st) return;
+    const W = mask.width,
+      H = mask.height;
     const r = brush / viewRef.current.s;
+    // 가장자리에서 세기가 0→1로 올라가는 폭 (최소 1px은 남겨 계단이 안 보이게)
+    const fade = Math.max(1, r * (soft / 100));
+    const x0 = Math.max(0, Math.floor(Math.min(from.x, to.x) - r - 1));
+    const y0 = Math.max(0, Math.floor(Math.min(from.y, to.y) - r - 1));
+    const x1 = Math.min(W, Math.ceil(Math.max(from.x, to.x) + r + 1));
+    const y1 = Math.min(H, Math.ceil(Math.max(from.y, to.y) + r + 1));
+    if (x1 <= x0 || y1 <= y0) return;
+    const w = x1 - x0,
+      h = y1 - y0;
     const c = ctx2d(mask);
-    c.save();
-    c.globalCompositeOperation = tool === 'erase' ? 'destination-out' : 'source-over';
-    c.strokeStyle = '#fff';
-    c.fillStyle = '#fff';
-    c.lineCap = 'round';
-    c.lineWidth = r * 2;
-    c.beginPath();
-    c.moveTo(from.x, from.y);
-    c.lineTo(to.x, to.y);
-    c.stroke();
-    c.restore();
-    const x = Math.floor(Math.min(from.x, to.x) - r - 2);
-    const y = Math.floor(Math.min(from.y, to.y) - r - 2);
-    const w = Math.ceil(Math.abs(to.x - from.x) + r * 2 + 4);
-    const h = Math.ceil(Math.abs(to.y - from.y) + r * 2 + 4);
-    refreshCutout(mask, { x, y, w, h });
+    const img = c.getImageData(x0, y0, w, h);
+    const d = img.data;
+    const dx = to.x - from.x,
+      dy = to.y - from.y;
+    const ll = dx * dx + dy * dy;
+    const erase = tool === 'erase';
+    for (let y = 0; y < h; y++) {
+      const py = y0 + y + 0.5;
+      for (let x = 0; x < w; x++) {
+        const px = x0 + x + 0.5;
+        // 이번 선분까지의 거리
+        let tt = ll > 0 ? ((px - from.x) * dx + (py - from.y) * dy) / ll : 0;
+        tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+        const ex = px - (from.x + dx * tt),
+          ey = py - (from.y + dy * tt);
+        const dist = Math.sqrt(ex * ex + ey * ey);
+        if (dist >= r) continue;
+        let v = (r - dist) / fade;
+        if (v > 1) v = 1;
+        v = v * v * (3 - 2 * v); // 부드러운 곡선
+        const gi = (y0 + y) * W + x0 + x;
+        const hv = Math.round(v * 255);
+        if (hv <= st.hit[gi]) continue;
+        st.hit[gi] = hv;
+        const b = st.base[gi];
+        const a = erase ? (b * (255 - hv)) / 255 : b + ((255 - b) * hv) / 255;
+        const o = (y * w + x) * 4;
+        d[o] = d[o + 1] = d[o + 2] = 255;
+        d[o + 3] = a;
+      }
+    }
+    c.putImageData(img, x0, y0);
+    refreshCutout(mask, { x: x0, y: y0, w, h });
   };
 
   const onTool = (phase: ToolPhase, p: Pt, screen: Pt) => {
@@ -165,6 +198,9 @@ export function CutoutStep({ photo, mask, onMask, onNext }: Props) {
       undo.current.push(snap);
       if (undo.current.length > UNDO_LIMIT) undo.current.shift();
       setCanUndo(true);
+      const base = new Uint8ClampedArray(mask.width * mask.height);
+      for (let i = 0; i < base.length; i++) base[i] = snap.data[i * 4 + 3];
+      stroke.current = { base, hit: new Uint8Array(base.length) };
       last.current = p;
       paint(p, p);
     } else if (phase === 'move' && last.current) {
@@ -179,8 +215,10 @@ export function CutoutStep({ photo, mask, onMask, onNext }: Props) {
       }
       setCanUndo(undo.current.length > 0);
       last.current = null;
+      stroke.current = null;
     } else {
       last.current = null;
+      stroke.current = null;
       refreshEdge(mask);
     }
     cursor.current = phase === 'end' || phase === 'cancel' ? null : screen;
@@ -225,6 +263,15 @@ export function CutoutStep({ photo, mask, onMask, onNext }: Props) {
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = tool === 'erase' ? '#ff7b6b' : '#7be08a';
       ctx.stroke();
+      // 부드러운 브러시면 꽉 차게 칠해지는 안쪽 원을 점선으로
+      const inner = brush * (1 - soft / 100);
+      if (soft > 0 && inner > 2) {
+        ctx.beginPath();
+        ctx.arc(cur.x, cur.y, inner, 0, Math.PI * 2);
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
     }
   };
 
@@ -289,6 +336,10 @@ export function CutoutStep({ photo, mask, onMask, onNext }: Props) {
           <label class="slider">
             <span>{t.setup.cutout.brushSize}</span>
             <input type="range" min={6} max={60} value={brush} onInput={(e) => setBrush(+(e.target as HTMLInputElement).value)} />
+          </label>
+          <label class="slider">
+            <span>{t.setup.cutout.brushSoft}</span>
+            <input type="range" min={0} max={100} step={5} value={soft} onInput={(e) => setSoft(+(e.target as HTMLInputElement).value)} />
           </label>
           <button class="btn btn--primary" onClick={onNext}>
             {t.common.next}

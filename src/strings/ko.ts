@@ -64,6 +64,7 @@ export const ko = {
       erase: '지우개',
       restore: '복원',
       brushSize: '브러시 크기',
+      brushSoft: '가장자리 부드럽기',
       undo: '되돌리기',
       hint: '빨간 빗금은 지워진 곳, 노란 선 안이 남는 곳이에요. 한 손가락으로 칠하고, 두 손가락으로 확대·이동해요',
       resultOnly: '결과만 보기',

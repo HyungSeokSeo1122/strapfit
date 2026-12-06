@@ -64,6 +64,7 @@ export const en: Strings = {
       erase: 'Eraser',
       restore: 'Restore',
       brushSize: 'Brush size',
+      brushSoft: 'Edge softness',
       undo: 'Undo',
       hint: 'Red stripes are erased; what stays is inside the yellow line. Paint with one finger, zoom and move with two',
       resultOnly: 'Result only',
