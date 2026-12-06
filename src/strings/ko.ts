@@ -34,6 +34,7 @@ export const ko = {
   setup: {
     title: '기타 등록',
     editTitle: '기타 고치기',
+    pinsEditTitle: '핀 위치 고치기',
     stepOf: (n: number, total: number) => `${n} / ${total}`,
     photo: {
       heading: '기타 사진을 골라주세요',
@@ -146,6 +147,7 @@ export const ko = {
     leftHanded: '지미...?',
     /** 화면 읽기 기능용 실제 뜻 */
     leftHandedA11y: '왼손잡이',
+    editPins: '핀 위치 고치기',
     more: '더보기',
     height: '키',
     home: '처음으로',

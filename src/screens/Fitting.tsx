@@ -38,6 +38,8 @@ interface Props {
   onCompareIds: (ids: string[]) => void;
   onAddStrap: () => void;
   onHome: () => void;
+  /** 지금 기타의 핀 위치만 고치기 (저장된 내 기타일 때만) */
+  onEditPins?: () => void;
   /** 샘플 체험 중이면 */
   sample?: { onTryMine: () => void };
 }
@@ -348,6 +350,11 @@ export function Fitting(p: Props) {
               </span>
               <input type="range" min={HEIGHT_RANGE.min} max={HEIGHT_RANGE.max} value={p.heightCm} onInput={(e) => p.onHeight(+(e.target as HTMLInputElement).value)} />
             </label>
+            {p.onEditPins && (
+              <button class="btn btn--small" onClick={p.onEditPins}>
+                {t.fitting.editPins}
+              </button>
+            )}
             {p.strap && !grid && (
               <>
                 <p class="muted small">{t.fitting.autoNote}</p>

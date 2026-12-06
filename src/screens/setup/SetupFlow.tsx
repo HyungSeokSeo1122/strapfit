@@ -25,14 +25,17 @@ interface Props {
   outfit?: Outfit;
   /** 고치기: 저장된 기타 */
   initial?: Guitar | null;
+  /** 핀 위치만 고치기 (피팅 화면 ⋯ 에서): 핀 화면만 열고 바로 저장 */
+  pinsOnly?: boolean;
   onCancel: () => void;
   /** 저장까지 끝나면 돌아온다. 실패하면 오류를 던진다 */
   onDone: (g: Guitar) => Promise<void>;
 }
 
-export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, onCancel, onDone }: Props) {
+export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, pinsOnly = false, onCancel, onDone }: Props) {
   const editing = !!initial;
-  const [step, setStep] = useState<Step>(editing ? 'kind' : 'photo');
+  const onlyPins = editing && pinsOnly;
+  const [step, setStep] = useState<Step>(onlyPins ? 'pins' : editing ? 'kind' : 'photo');
   const [photo, setPhoto] = useState<HTMLCanvasElement | null>(null);
   const [photoState, setPhotoState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [kind, setKind] = useState<GuitarKind | null>(null);
@@ -56,7 +59,7 @@ export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, onCan
     pins: ['pins', t.tips.pins],
     size: ['ruler', t.tips.size],
   };
-  const tip = tips ? TIP[step] : undefined;
+  const tip = tips && !onlyPins ? TIP[step] : undefined;
 
   // 고치기: 원본 사진·마스크·핀·크기·이름을 다시 펼친다
   useEffect(() => {
@@ -86,7 +89,7 @@ export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, onCan
   const first = editing ? 1 : 0;
   const idx = STEPS.indexOf(step);
   const go = (s: Step) => setStep(s);
-  const back = () => (idx <= first ? onCancel() : setStep(STEPS[idx - 1]));
+  const back = () => (onlyPins || idx <= first ? onCancel() : setStep(STEPS[idx - 1]));
 
   const save = async () => {
     if (!preview || !photo || !mask || !kind || !pins.bottom || !pins.top) return;
@@ -158,8 +161,8 @@ export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, onCan
         <button class="icon-btn" onClick={back} aria-label={t.common.back}>
           ‹
         </button>
-        <span class="topbar__title">{editing ? t.setup.editTitle : t.setup.title}</span>
-        <span class="topbar__meta">{t.setup.stepOf(idx + 1 - first, STEPS.length - first)}</span>
+        <span class="topbar__title">{onlyPins ? t.setup.pinsEditTitle : editing ? t.setup.editTitle : t.setup.title}</span>
+        {!onlyPins && <span class="topbar__meta">{t.setup.stepOf(idx + 1 - first, STEPS.length - first)}</span>}
       </header>
 
       {loadingInitial && <p class="muted center">{t.common.loading}</p>}
@@ -276,7 +279,10 @@ export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, onCan
               top: p.top && { x: p.top.x + cut.offset.x, y: p.top.y + cut.offset.y },
             })
           }
-          onNext={() => go('size')}
+          onNext={onlyPins ? save : () => go('size')}
+          nextLabel={onlyPins ? (saving === 'saving' ? t.common.saving : t.setup.name.saveEdit) : undefined}
+          busy={saving === 'saving'}
+          error={onlyPins && saving === 'error' ? `${t.library.saveError} (${errCode})` : null}
         />
       )}
 

@@ -14,6 +14,10 @@ interface Props {
   pins: { bottom: Pt | null; top: Pt | null };
   onPins: (p: { bottom: Pt | null; top: Pt | null }) => void;
   onNext: () => void;
+  /** 다음 버튼 글자 (핀만 고칠 때는 "저장") */
+  nextLabel?: string;
+  busy?: boolean;
+  error?: string | null;
 }
 
 /** 기타 긴 축 위에서 바디 쪽 방향(바디 끝을 향하는 단위 벡터)과 중심. 못 구하면 null */
@@ -37,7 +41,7 @@ function bodyDirection(cutout: HTMLCanvasElement) {
   return { center: ax.center, dir: { x: ax.dir.x * k, y: ax.dir.y * k } };
 }
 
-export function PinsStep({ cutout, bounds, mount, pins, onPins, onNext }: Props) {
+export function PinsStep({ cutout, bounds, mount, pins, onPins, onNext, nextLabel, busy, error }: Props) {
   const [version, setVersion] = useState(0);
   const probe = useRef<{ screen: Pt; content: Pt } | null>(null);
   const dragging = useRef<'bottom' | 'top' | null>(null);
@@ -149,10 +153,11 @@ export function PinsStep({ cutout, bounds, mount, pins, onPins, onNext }: Props)
           <button class="btn btn--small" disabled={!pins.bottom} onClick={() => onPins({ bottom: null, top: null })}>
             {t.setup.pins.reset}
           </button>
-          <button class="btn btn--primary btn--fill" disabled={!pins.bottom || !pins.top} onClick={onNext}>
-            {t.common.next}
+          <button class="btn btn--primary btn--fill" disabled={!pins.bottom || !pins.top || busy} onClick={onNext}>
+            {nextLabel ?? t.common.next}
           </button>
         </div>
+        {error && <p class="error">{error}</p>}
       </div>
     </div>
   );

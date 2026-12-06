@@ -38,6 +38,7 @@ export function App() {
   const [straps, setStraps] = useState<Strap[]>([]);
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [editGuitarId, setEditGuitarId] = useState<string | null>(null);
+  const [pinsOnly, setPinsOnly] = useState(false);
   const [editStrapId, setEditStrapId] = useState<string | null>(null);
   const [returnTo, setReturnTo] = useState<Screen>('fitting');
   const [sharedFile, setSharedFile] = useState<Blob | null>(null);
@@ -239,8 +240,9 @@ export function App() {
     </div>
   );
 
-  const openSetup = (from: Screen, editId: string | null = null) => {
+  const openSetup = (from: Screen, editId: string | null = null, onlyPins = false) => {
     setEditGuitarId(editId);
+    setPinsOnly(!!editId && onlyPins);
     setReturnTo(from);
     setScreen('setup');
   };
@@ -297,6 +299,7 @@ export function App() {
       onStrapChange={v.onStrapChange}
       onAddStrap={() => openStrap('fitting')}
       onHome={() => setScreen('home')}
+      onEditPins={!v.sampleMode && v.guitar.src ? () => openSetup('fitting', v.guitar.id, true) : undefined}
       sample={v.sampleMode ? { onTryMine: () => startMine(guitar ? 'fitting' : 'home') } : undefined}
     />
   );
@@ -323,7 +326,8 @@ export function App() {
   if (screen === 'setup')
     body = (
       <SetupFlow
-        key={editGuitarId ?? 'new'}
+        key={`${editGuitarId ?? 'new'}-${pinsOnly}`}
+        pinsOnly={pinsOnly}
         gender={settings.gender}
         heightCm={settings.heightCm}
         leftHanded={settings.leftHanded}

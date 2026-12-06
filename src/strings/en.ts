@@ -34,6 +34,7 @@ export const en: Strings = {
   setup: {
     title: 'Add guitar',
     editTitle: 'Edit guitar',
+    pinsEditTitle: 'Fix strap pins',
     stepOf: (n: number, total: number) => `${n} / ${total}`,
     photo: {
       heading: 'Choose a photo of your guitar',
@@ -144,6 +145,7 @@ export const en: Strings = {
     female: 'Female',
     leftHanded: 'Jimi...?',
     leftHandedA11y: 'Left-handed',
+    editPins: 'Fix strap pin positions',
     more: 'More',
     height: 'Height',
     home: 'Home',
