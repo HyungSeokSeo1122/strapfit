@@ -560,7 +560,7 @@ export function renderScene(ctx: CanvasRenderingContext2D, opts: SceneOptions, c
   // 5. 아래쪽 가죽 탭 (기타 뒤로 돌아 들어가므로 기타보다 먼저)
   const backToward = backCut.pts[0] ?? r.lm.shoulderStrap;
   drawStrapEnd(ctx, r.pl.pinBottom, backToward, W, worldPerPx);
-  // 위 핀이 넥 아래쪽에 있으면(왼손으로 뒤집어 멘 기타 등) 탭이 기타를 가로지르므로 기타 뒤에 그리고 핀 둘레만 앞에 보인다
+  // 위 핀이 넥 아래쪽에 있으면(왼손으로 뒤집어 멘 기타 등) 탭이 기타를 가로지르므로 핀과 탭을 모두 기타 뒤에 그린다
   const topToward = frontCut.pts[0] ?? r.lm.shoulderStrap;
   const topBehind = g.mount === 'pins' && tabBehindGuitar(g, r.pl.sim, r.pl.pinTop, topToward);
   if (topBehind) drawStrapEnd(ctx, r.pl.pinTop, topToward, W, worldPerPx);
@@ -582,7 +582,8 @@ export function renderScene(ctx: CanvasRenderingContext2D, opts: SceneOptions, c
   if (g.mount === 'headstock' && r.headStrapStart) {
     drawHeadLace(ctx, r.pl.pinTop, r.pl.headDir, r.headStrapStart);
   } else {
-    drawStrapEnd(ctx, r.pl.pinTop, topToward, W, worldPerPx, topBehind);
+    // 기타 뒤로 넘어가는 경우(넥 아래쪽 핀)는 핀까지 기타 뒤에 숨긴다 (앞에서 보이지 않는 넥힐·뒷면 핀)
+    if (!topBehind) drawStrapEnd(ctx, r.pl.pinTop, topToward, W, worldPerPx);
   }
   ctx.restore();
 }
