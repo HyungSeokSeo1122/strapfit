@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Guitar } from '../../guitar/types';
 import { add, mul, norm, perp, sub, type Pt } from '../../lib/geometry';
-import { canvasToBlob, loadPhoto } from '../../lib/image';
+import { canvasToBlob, errorCode, loadPhoto } from '../../lib/image';
 import { newId } from '../../lib/id';
 import { blobToCanvas } from '../../storage/repo';
 import type { Outfit } from '../../render/clothes';
@@ -59,6 +59,7 @@ export function StrapFlow(p: Props) {
   const [price, setPrice] = useState(ini?.price ?? '');
   const [url, setUrl] = useState(ini?.url ?? '');
   const [saving, setSaving] = useState<'idle' | 'saving' | 'error'>('idle');
+  const [errCode, setErrCode] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   // 단계별 한 줄 안내: 첫 스트랩 등록을 마칠 때까지만
   const [tips] = useState(() => !getFlag('strapTipsDone'));
@@ -172,6 +173,7 @@ export function StrapFlow(p: Props) {
       await p.onDone(s);
     } catch (e) {
       console.error(e);
+      setErrCode(errorCode(e));
       setSaving('error');
     }
   };
@@ -292,7 +294,11 @@ export function StrapFlow(p: Props) {
                 {t.strap.memo.saveMore}
               </button>
             )}
-            {saving === 'error' && <p class="error">{t.library.saveError}</p>}
+            {saving === 'error' && (
+              <p class="error">
+                {t.library.saveError} <small class="muted">({errCode})</small>
+              </p>
+            )}
           </div>
         </div>
       )}

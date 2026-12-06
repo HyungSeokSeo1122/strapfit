@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { buildCutout, makeGuitar } from '../../guitar/build';
 import { DEFAULT_LENGTH_CM, type Guitar, type GuitarKind, type StrapMount } from '../../guitar/types';
 import type { Pt } from '../../lib/geometry';
-import { canvasToBlob, loadPhoto } from '../../lib/image';
+import { canvasToBlob, errorCode, loadPhoto, releaseCanvas } from '../../lib/image';
 import { blobToCanvas } from '../../storage/repo';
 import type { Outfit } from '../../render/clothes';
 import type { Gender } from '../../render/mannequin';
@@ -43,6 +43,7 @@ export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, onCan
   const [lengthCm, setLengthCm] = useState(100);
   const [name, setName] = useState('');
   const [saving, setSaving] = useState<'idle' | 'saving' | 'error'>('idle');
+  const [errCode, setErrCode] = useState('');
   const [loadingInitial, setLoadingInitial] = useState(editing);
   const fileRef = useRef<HTMLInputElement>(null);
   // 촬영 가이드: 업로드 직전 한 번, 이후엔 "촬영 팁" 버튼으로
@@ -105,6 +106,7 @@ export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, onCan
       });
     } catch (e) {
       console.error(e);
+      setErrCode(errorCode(e));
       setSaving('error');
     }
   };
@@ -112,6 +114,11 @@ export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, onCan
   // 배경 제거가 끝난 뒤의 잘라낸 기타 (핀·크기 단계에서 사용)
   const needCut = step === 'pins' || step === 'size' || step === 'name';
   const cut = useMemo(() => (photo && mask && needCut ? buildCutout(photo, mask) : null), [photo, mask, cutVersion, needCut]);
+  const prevCut = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    if (prevCut.current && prevCut.current !== cut?.cutout) releaseCanvas(prevCut.current);
+    prevCut.current = cut?.cutout ?? null;
+  }, [cut]);
 
   const preview = useMemo(() => {
     if (!cut || !kind || !pins.bottom || !pins.top) return null;
@@ -313,7 +320,11 @@ export function SetupFlow({ gender, heightCm, leftHanded, outfit, initial, onCan
           <button class="btn btn--primary" disabled={saving === 'saving'} onClick={save}>
             {saving === 'saving' ? t.common.saving : editing ? t.setup.name.saveEdit : t.setup.name.save}
           </button>
-          {saving === 'error' && <p class="error">{t.library.saveError}</p>}
+          {saving === 'error' && (
+            <p class="error">
+              {t.library.saveError} <small class="muted">({errCode})</small>
+            </p>
+          )}
         </div>
       )}
     </main>

@@ -51,11 +51,19 @@ export async function loadPhoto(file: Blob, maxPx = MAX_PHOTO_PX): Promise<HTMLC
   }
 }
 
-export function canvasToBlob(c: HTMLCanvasElement, type = 'image/png', quality?: number): Promise<Blob> {
-  return new Promise((resolve, reject) =>
-    c.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), type, quality),
-  );
+export async function canvasToBlob(c: HTMLCanvasElement, type = 'image/png', quality?: number): Promise<Blob> {
+  const once = () => new Promise<Blob | null>((resolve) => c.toBlob(resolve, type, quality));
+  // iPhone은 이미지 메모리가 잠깐 모자라면 빈 결과를 준다 → 잠깐 쉬었다가 한 번 더
+  const b = (await once()) ?? (await new Promise((r) => setTimeout(r, 300)), await once());
+  if (!b) throw Object.assign(new Error('toBlob failed'), { name: 'ToBlobError' });
+  return b;
 }
+
+/** 저장 실패를 알려줄 때 붙이는 짧은 오류 이름 (원인 찾기용) */
+export const errorCode = (e: unknown) => {
+  const x = e as { name?: string; message?: string } | null;
+  return String(x?.name && x.name !== 'Error' ? x.name : x?.message || 'unknown').slice(0, 40);
+};
 
 /** 사진 × 마스크(알파) = 오려낸 기타 */
 export function composeCutout(

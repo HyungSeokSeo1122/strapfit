@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { BG_MODEL_MB } from '../../config';
 import { removeBackgroundMask, type BgProgress } from '../../lib/bgRemoval';
 import type { Pt } from '../../lib/geometry';
-import { composeCutout, ctx2d, makeCanvas } from '../../lib/image';
+import { composeCutout, ctx2d, makeCanvas, releaseCanvas } from '../../lib/image';
 import { t } from '../../strings';
 import { drawChecker, PanZoomCanvas, type ToolPhase, type View } from '../../ui/PanZoomCanvas';
 
@@ -120,6 +120,14 @@ export function CutoutStep({ photo, mask, onMask, onNext }: Props) {
     setStatus({ kind: 'idle' });
     setVersion((v) => v + 1);
   };
+
+  useEffect(
+    () => () => {
+      [cutout, veil, edge].forEach((r) => releaseCanvas(r.current));
+      undo.current = [];
+    },
+    [],
+  );
 
   useEffect(() => {
     if (mask) {

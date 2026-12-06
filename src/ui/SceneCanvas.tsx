@@ -5,6 +5,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { fitCamera, renderScene, type SceneOptions } from '../render/scene';
 import { onBodyReady } from '../render/photoBody';
+import { releaseCanvas } from '../lib/image';
 import { attachGestures, clampZoom, IDENTITY, type Zoom, type ZoomStore } from './zoom';
 
 const MAX_CANVAS_PX = 6_000_000;
@@ -85,6 +86,10 @@ export function SceneCanvas({ opts, class: cls, zoomable, onSwipe, onTap, maxPx 
   }, []);
 
   useEffect(() => onBodyReady(schedule), []);
+  useEffect(() => () => {
+    cancelAnimationFrame(raf.current);
+    releaseCanvas(canvasRef.current);
+  }, []);
   useEffect(() => store?.subscribe(schedule), [store]);
 
   useEffect(schedule, [opts.guitar, opts.strap, opts.strapLengthCm, opts.gender, opts.heightCm, opts.leftHanded, opts.outfit, opts.framing]);

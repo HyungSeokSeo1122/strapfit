@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { Pt } from '../lib/geometry';
 import { blockBrowserZoom } from './zoom';
+import { releaseCanvas } from '../lib/image';
 
 export interface View {
   /** 내용 1px → 화면 css px */
@@ -86,6 +87,7 @@ export function PanZoomCanvas({ contentW, contentH, fitRect, render, onTool, ver
     return () => ro.disconnect();
   }, []);
 
+  useEffect(() => () => releaseCanvas(canvasRef.current), []);
   useEffect(() => {
     schedule();
   }, [version]);
