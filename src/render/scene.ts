@@ -5,7 +5,7 @@ import { add, applySim, dot, lerp, mul, norm, perp, polylineLength, quadPoints, 
 import { buildStrip } from '../strap/texture';
 import type { Strap } from '../strap/types';
 import { drawShirtBody, drawSleeves, type Outfit } from './clothes';
-import { drawArms, drawTorso, landmarks, makeBody, type Body, type Gender } from './mannequin';
+import { drawArms, drawTorso, HEIGHT_RANGE, landmarks, makeBody, type Body, type Gender } from './mannequin';
 import { drawPhotoBody, hasPhotoBody, shoulderLine } from './photoBody';
 import { cumulative, drawSolidBand, drawTexturedBand } from './strapMesh';
 
@@ -458,22 +458,30 @@ export function fitCamera(opts: SceneOptions, w: number, h: number, pad = 0.04):
     const scale = Math.min(w / (2 * half), h / ((bottom - top) * (1 + pad)));
     return { scale, ox: w / 2, oy: h / 2 - ((top + bottom) / 2) * scale };
   }
-  let minX = -0.2 * body.H,
-    maxX = 0.2 * body.H;
-  const minY = body.y(1.01),
-    maxY = 1;
-  if (opts.guitar) {
-    const pl = placeGuitar(opts.guitar, body, side);
-    const { cutout } = opts.guitar;
-    for (const c of [
-      { x: 0, y: 0 },
-      { x: cutout.width, y: 0 },
-      { x: 0, y: cutout.height },
-      { x: cutout.width, y: cutout.height },
-    ]) {
-      const p = applySim(pl.sim, c);
-      minX = Math.min(minX, p.x);
-      maxX = Math.max(maxX, p.x);
+  // 키를 바꿔도 화면 배율은 그대로 둔다: 가장 큰 키 기준으로 맞추고 발 위치를 고정
+  // (그래야 키를 바꾸면 마네킹이 커지고 작아지며, 기타 크기는 그대로 보인다)
+  let minX = 0,
+    maxX = 0;
+  let minY = 0;
+  const maxY = 1;
+  for (const hcm of [HEIGHT_RANGE.min, HEIGHT_RANGE.max, opts.heightCm]) {
+    const b = makeBody(opts.gender, hcm);
+    minX = Math.min(minX, -0.2 * b.H);
+    maxX = Math.max(maxX, 0.2 * b.H);
+    minY = Math.min(minY, b.y(1.01));
+    if (opts.guitar) {
+      const pl = placeGuitar(opts.guitar, b, side);
+      const { cutout } = opts.guitar;
+      for (const c of [
+        { x: 0, y: 0 },
+        { x: cutout.width, y: 0 },
+        { x: 0, y: cutout.height },
+        { x: cutout.width, y: cutout.height },
+      ]) {
+        const p = applySim(pl.sim, c);
+        minX = Math.min(minX, p.x);
+        maxX = Math.max(maxX, p.x);
+      }
     }
   }
   const half = Math.max(-minX, maxX) * (1 + pad);
