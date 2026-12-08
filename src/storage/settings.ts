@@ -96,7 +96,9 @@ export type Flag =
   /** iPhone Safari: 첫 등록 전에 "홈 화면 앱으로 시작할까요?"를 물었음 */
   | 'startInstallAsked'
   /** iPhone 홈 화면 앱: 비어 있을 때 "Safari에서 쓰던 기타가 있나요?"를 보여 줌 */
-  | 'standaloneWelcomeShown';
+  | 'standaloneWelcomeShown'
+  /** 배경 제거 AI를 한 번 받아 씀 (다음부터는 묻지 않고 바로 시작) */
+  | 'bgModelReady';
 
 export function getFlag(f: Flag): boolean {
   return read(FLAGS)[f] === true;

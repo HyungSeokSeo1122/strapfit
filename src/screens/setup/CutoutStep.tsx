@@ -1,10 +1,11 @@
 // 배경 자동 제거 + 지우개/복원 브러시
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { BG_MODEL_MB } from '../../config';
+import { BG_MODEL, BG_MODEL_MB } from '../../config';
 import { removeBackgroundMask, type BgProgress } from '../../lib/bgRemoval';
 import type { Pt } from '../../lib/geometry';
 import { composeCutout, ctx2d, makeCanvas, releaseCanvas } from '../../lib/image';
 import { t } from '../../strings';
+import { getFlag, setFlag } from '../../storage/settings';
 import { drawChecker, PanZoomCanvas, type ToolPhase, type View } from '../../ui/PanZoomCanvas';
 
 interface Props {
@@ -14,7 +15,8 @@ interface Props {
   onNext: () => void;
 }
 
-type Status = { kind: 'idle' } | { kind: 'working'; p: BgProgress | null } | { kind: 'error' };
+/** ask: 배경 제거 AI를 처음 받기 전에 먼저 물어보는 상태 */
+type Status = { kind: 'check' } | { kind: 'ask' } | { kind: 'idle' } | { kind: 'working'; p: BgProgress | null } | { kind: 'error' };
 
 const UNDO_LIMIT = 4;
 const ACCENT = '#f5c26b';
@@ -36,8 +38,26 @@ function stripePattern(ctx: CanvasRenderingContext2D) {
   return ctx.createPattern(t, 'repeat')!;
 }
 
+/** 서비스 워커가 배경 제거 AI 파일(모델 조각 전부)을 이미 보관하고 있는지 */
+async function hasCachedModel(): Promise<boolean> {
+  try {
+    if (!('caches' in window) || !(await caches.has('bg-model'))) return false;
+    const c = await caches.open('bg-model');
+    const res = await c.match('/bg/resources.json');
+    if (!res) return false;
+    const info = (await res.json())[`/models/${BG_MODEL}`] as { chunks?: { name: string }[] } | undefined;
+    if (!info?.chunks?.length) return false;
+    for (const ch of info.chunks) if (!(await c.match(`/bg/${ch.name}`))) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function CutoutStep({ photo, mask, onMask, onNext }: Props) {
-  const [status, setStatus] = useState<Status>(mask ? { kind: 'idle' } : { kind: 'working', p: null });
+  // 이미 한 번 받아 둔 기기면 묻지 않고 바로 시작
+  const [status, setStatus] = useState<Status>(mask ? { kind: 'idle' } : getFlag('bgModelReady') ? { kind: 'working', p: null } : { kind: 'check' });
+  const [more, setMore] = useState(false);
   const [tool, setTool] = useState<'erase' | 'restore'>('erase');
   const [brush, setBrush] = useState(22); // 화면 기준 반지름(px)
   /** 가장자리 부드럽기 0(딱 잘림)~100(가운데부터 서서히) */
@@ -103,6 +123,7 @@ export function CutoutStep({ photo, mask, onMask, onNext }: Props) {
     await new Promise((r) => setTimeout(r, 60));
     try {
       const m = await removeBackgroundMask(photo, (p) => setStatus({ kind: 'working', p }));
+      setFlag('bgModelReady');
       refreshCutout(m);
       onMask(m);
       setStatus({ kind: 'idle' });
@@ -137,7 +158,15 @@ export function CutoutStep({ photo, mask, onMask, onNext }: Props) {
     if (mask) {
       refreshCutout(mask);
       setVersion((v) => v + 1);
-    } else runAuto();
+    } else if (status.kind === 'working') runAuto();
+    else if (status.kind === 'check')
+      // 이 기능이 생기기 전에 이미 받아 둔 기기: 보관된 파일이 있으면 묻지 않는다
+      hasCachedModel().then((yes) => {
+        if (yes) {
+          setFlag('bgModelReady');
+          runAuto();
+        } else setStatus({ kind: 'ask' });
+      });
   }, []);
 
   const paint = (from: Pt, to: Pt) => {
@@ -298,6 +327,28 @@ export function CutoutStep({ photo, mask, onMask, onNext }: Props) {
             )}
           </div>
         )}
+        {status.kind === 'ask' && (
+          <div class="overlay">
+            <div class="ask-card">
+              <h3 class="sheet__title">{t.setup.cutout.askTitle}</h3>
+              <p class="muted small">{t.setup.cutout.askBody(BG_MODEL_MB)}</p>
+              <ul class="ask-card__points">
+                {t.setup.cutout.askPoints.map((x) => (
+                  <li>✓ {x}</li>
+                ))}
+              </ul>
+              <button class="link-btn small" type="button" onClick={() => setMore(true)}>
+                {t.setup.cutout.askMore}
+              </button>
+              <button class="btn btn--primary" onClick={runAuto}>
+                {t.setup.cutout.askAuto}
+              </button>
+              <button class="btn btn--small" onClick={manualStart}>
+                {t.setup.cutout.askManual}
+              </button>
+            </div>
+          </div>
+        )}
         {status.kind === 'error' && (
           <div class="overlay">
             <p>{t.setup.cutout.error}</p>
@@ -344,6 +395,21 @@ export function CutoutStep({ photo, mask, onMask, onNext }: Props) {
           <button class="btn btn--primary" onClick={onNext}>
             {t.common.next}
           </button>
+        </div>
+      )}
+      {more && (
+        <div class="sheet-backdrop" role="dialog" aria-modal="true" aria-label={t.about.title} onClick={(e) => e.target === e.currentTarget && setMore(false)}>
+          <div class="sheet">
+            <h3 class="sheet__title">{t.about.storedTitle}</h3>
+            <ul class="ask-card__more">
+              {t.about.stored.map((x) => (
+                <li>{x.replace('{mb}', String(BG_MODEL_MB))}</li>
+              ))}
+            </ul>
+            <button class="btn btn--primary" onClick={() => setMore(false)}>
+              {t.common.close}
+            </button>
+          </div>
         </div>
       )}
     </div>
