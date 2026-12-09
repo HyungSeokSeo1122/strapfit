@@ -98,18 +98,21 @@ final class PhotoBodyAssets: @unchecked Sendable {
         guard let cd = cloth.data else { return nil }
         let d = cd.assumingMemoryBound(to: UInt8.self)
 
+        // CoreGraphics pads rows (bytesPerRow: 0 above), so `cloth` rows are not necessarily w * 4 bytes apart.
+        let clothStride = cloth.bytesPerRow
         let lift = 34 * (1 - luminance(o))
         for i in stride(from: 0, to: w * h * 4, by: 4) {
+            let o4 = (i / (w * 4)) * clothStride + (i % (w * 4))
             let k = Double(mask[i + 3]) / 255
             let s = min(1.04, Double(Int(light[i]) + Int(light[i + 1]) + Int(light[i + 2])) / 3 / 236)
             let m = pow(s, 1.7)
             let add = lift * max(0, s - 0.6)
             let alpha = light[i + 3]
             for j in 0..<3 {
-                let v = Double(light[i + j]) * (1 - k) + (Double(d[i + j]) * m + add) * k
-                d[i + j] = UInt8(max(0, min(Double(alpha), v)))
+                let v = Double(light[i + j]) * (1 - k) + (Double(d[o4 + j]) * m + add) * k
+                d[o4 + j] = UInt8(max(0, min(Double(alpha), v)))
             }
-            d[i + 3] = alpha
+            d[o4 + 3] = alpha
         }
         return cloth.makeImage()
     }
