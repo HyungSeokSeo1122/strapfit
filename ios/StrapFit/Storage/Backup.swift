@@ -7,7 +7,7 @@ import StrapFitCore
 enum Backup {
     static let format = "strapfit-backup"
     static let version = 1
-    static let maxFileBytes = 400 * 1024 * 1024
+    static let maxFileBytes = 150 * 1024 * 1024
 
     // MARK: Export
 
@@ -55,20 +55,23 @@ enum Backup {
 
     /// Writes the backup to a temporary file and returns it (hand it to ShareLink or a document exporter).
     static func make(library: Library = .shared, settings: Settings) async throws -> URL {
+        var skipped = 0
         var guitars: [GuitarDTO] = []
         for id in await library.guitarIds() {
-            guard let r = await library.guitarRecord(id: id), let f = await library.guitarFiles(id: id) else { continue }
+            guard let r = await library.guitarRecord(id: id), let f = await library.guitarFiles(id: id) else { skipped += 1; continue }
             guitars.append(GuitarDTO(id: r.id, name: r.name, kind: r.kind, mount: r.mount, lengthCm: r.lengthCm, pins: r.pins,
                                      photo: dataURL(f.photo, mime: "image/jpeg"), mask: dataURL(f.mask, mime: "image/png"), createdAt: r.createdAt))
         }
         var straps: [StrapDTO] = []
         for id in await library.strapIds() {
-            guard let s = await library.loadStrap(id: id)?.strap, let f = await library.strapFiles(id: id) else { continue }
+            guard let s = await library.loadStrap(id: id)?.strap, let f = await library.strapFiles(id: id) else { skipped += 1; continue }
             straps.append(StrapDTO(id: s.id, name: s.name, price: s.price, url: s.url, widthCm: s.widthCm, mode: s.mode, quad: s.quad,
                                    path: s.path, bg: s.bg, brightness: s.brightness, warmth: s.warmth,
                                    texture: dataURL(f.texture, mime: "image/jpeg"), source: dataURL(f.source, mime: "image/jpeg"),
                                    createdAt: s.createdAt))
         }
+        // A partial backup would look complete, so fail instead.
+        if skipped > 0 { throw ExportError.unreadable(skipped) }
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let file = FileDTO(exportedAt: iso.string(from: Date()), settings: settings, guitars: guitars, straps: straps)
@@ -97,6 +100,9 @@ enum Backup {
     }
 
     enum FormatError: Error { case tooLarge, notJSON, notABackup }
+
+    /// Export stops instead of writing an incomplete backup.
+    enum ExportError: Error { case unreadable(Int) }
 
     private static func num(_ v: Any?, _ lo: Double, _ hi: Double) -> Double? {
         guard let n = (v as? NSNumber), CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }

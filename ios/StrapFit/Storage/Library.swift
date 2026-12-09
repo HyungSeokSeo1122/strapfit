@@ -102,7 +102,9 @@ actor Library {
     }
 
     func deleteGuitar(id: String) throws {
-        try? FileManager.default.removeItem(at: dir(guitarsDir, id))
+        let folder = try dir(guitarsDir, id)
+        guard FileManager.default.fileExists(atPath: folder.path) else { return }
+        try FileManager.default.removeItem(at: folder)
     }
 
     func guitarRecord(id: String) -> GuitarRecord? {
@@ -141,8 +143,17 @@ actor Library {
         try write(JSONEncoder().encode(StrapRecord(strap: s)), "meta.json", in: folder)
     }
 
+    /// Rewrites only meta.json (texture and source stay as they are). For brightness / warmth tweaks.
+    func saveStrapMeta(_ s: Strap) throws {
+        let folder = try dir(strapsDir, s.id)
+        guard FileManager.default.fileExists(atPath: folder.appendingPathComponent("meta.json").path) else { throw LibraryError.missingSource }
+        try write(JSONEncoder().encode(StrapRecord(strap: s)), "meta.json", in: folder)
+    }
+
     func deleteStrap(id: String) throws {
-        try? FileManager.default.removeItem(at: dir(strapsDir, id))
+        let folder = try dir(strapsDir, id)
+        guard FileManager.default.fileExists(atPath: folder.path) else { return }
+        try FileManager.default.removeItem(at: folder)
     }
 
     func strapFiles(id: String) -> (texture: Data, source: Data)? {

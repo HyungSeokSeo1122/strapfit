@@ -146,6 +146,15 @@ final class SceneRenderer: @unchecked Sendable {
             ctx.fillPath(using: .winding)
             return
         }
+        if let s = shadow {
+            // Gradients and patterns carry no shadow: cast it from an opaque solid fill of the same path first.
+            ctx.saveGState()
+            applyShadow(s, ctx, scale)
+            ctx.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
+            ctx.addPath(p)
+            ctx.fillPath(using: .winding)
+            ctx.restoreGState()
+        }
         ctx.addPath(p)
         ctx.clip()
         paintClip(paint, ctx)

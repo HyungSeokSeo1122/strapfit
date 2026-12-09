@@ -12,10 +12,37 @@ struct SceneFrame {
 
 /// Builds the plan, camera and CGImages for `options` at a given pixel size.
 func makeSceneFrame(_ options: SceneOptions, size: CGSize, cutout: CGImage?, strip: CGImage? = nil) -> SceneFrame {
+    var options = options
+    // Missing mannequin assets: fall back to the vector body, like the web version when image loading fails.
+    if options.usePhotoBody && !SceneRenderer.shared.hasPhotoBody { options.usePhotoBody = false }
     let cam = fitCamera(options, width: Double(size.width), height: Double(size.height))
     let plan = makeScenePlan(options, worldPerPx: 1 / max(cam.scale, 0.0001))
-    let stripImage = strip ?? plan.stripImage()
+    let stripImage = strip ?? StripImageCache.shared.image(for: plan)
     return SceneFrame(plan: plan, camera: cam, assets: SceneAssets(cutout: cutout, strip: stripImage))
+}
+
+/// Keeps the last few strip CGImages, keyed by `Strip.signature`, so slider ticks and body updates that
+/// do not change the strap do not copy the whole strip again.
+final class StripImageCache: @unchecked Sendable {
+    static let shared = StripImageCache()
+    private let lock = NSLock()
+    private var entries: [(Int, CGImage)] = []
+
+    func image(for plan: ScenePlan) -> CGImage? {
+        guard let sig = plan.strip?.signature else { return nil }
+        lock.lock()
+        if let hit = entries.first(where: { $0.0 == sig }) {
+            lock.unlock()
+            return hit.1
+        }
+        lock.unlock()
+        guard let img = plan.stripImage() else { return nil }
+        lock.lock()
+        entries.append((sig, img))
+        if entries.count > 4 { entries.removeFirst() }
+        lock.unlock()
+        return img
+    }
 }
 
 /// Live scene. `options` is rebuilt whenever the view size changes. Pass a cached strip image to avoid

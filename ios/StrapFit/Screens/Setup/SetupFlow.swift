@@ -26,6 +26,9 @@ struct SetupFlow: View {
     @State private var draftId = newId()
     @State private var createdAt: Double?
     @State private var loadingEdit = false
+    /// Raw text of the length field. Kept locally so multi-digit entry such as "105" is not reset between keystrokes.
+    @State private var lengthText = ""
+    @State private var snapCache = SnapGuitarCache()
     @State private var sizeGuitar: SceneGuitar?
     @State private var sizeCutout: CGImage?
 
@@ -152,9 +155,9 @@ struct SetupFlow: View {
                 }
                 HStack {
                     Text(key: "setup.size.inputLabel").font(.caption).foregroundStyle(Theme.muted)
-                    TextField(String(Int(def)), text: Binding(get: { "" }, set: { s in
-                        if let v = Double(s), v >= 60, v <= 140 { lengthCm = v.rounded(); prepareSize() }
-                    }))
+                    TextField(String(Int(def)), text: $lengthText)
+                    .onSubmit { commitLengthText() }
+                    .onChange(of: lengthText) { _, _ in commitLengthText() }
                     .keyboardType(.decimalPad)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 80)
@@ -211,7 +214,14 @@ struct SetupFlow: View {
     /// Where the top pin snaps to inside the guitar.
     private var snappedTop: Pt? {
         guard mount == .pins, let cut, let g = draftGuitar() else { return nil }
-        return SceneGuitar(guitar: g, cutout: cut.cutout).snapInside(g.pinTop)
+        return snapCache.guitar(for: g, cutout: cut.cutout).snapInside(g.pinTop)
+    }
+
+    private func commitLengthText() {
+        if let v = Double(lengthText), v >= 60, v <= 140, v.rounded() != lengthCm {
+            lengthCm = v.rounded()
+            prepareSize()
+        }
     }
 
     private func prepareSize() {
@@ -301,5 +311,22 @@ struct SetupFlow: View {
         } catch {
             saving = .error(String(describing: type(of: error)))
         }
+    }
+}
+
+/// Snapping only needs the cutout and its axis, not the pins, so one `SceneGuitar` (which scans the whole cutout
+/// when created) is reused while a pin is dragged. A new one is built when the cutout or axis changes.
+final class SnapGuitarCache {
+    private var cached: SceneGuitar?
+    private var key = ""
+
+    func guitar(for g: Guitar, cutout: PixelBuffer) -> SceneGuitar {
+        let a = g.axis
+        let k = "\(cutout.width)x\(cutout.height)|\(a.center.x),\(a.center.y),\(a.dir.x),\(a.dir.y),\(a.minP),\(a.lengthPx)"
+        if let cached, k == key { return cached }
+        let sg = SceneGuitar(guitar: g, cutout: cutout)
+        cached = sg
+        key = k
+        return sg
     }
 }

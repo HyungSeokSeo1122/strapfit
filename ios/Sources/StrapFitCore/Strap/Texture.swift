@@ -35,7 +35,7 @@ private func corrected(_ src: PixelBuffer, _ gain: Double, _ warm: Double) -> Pi
 }
 
 /// Evens out brightness differences along the length caused by folds and shadows.
-private func flattenShading(_ tex: PixelBuffer) -> PixelBuffer {
+func flattenShading(_ tex: PixelBuffer) -> PixelBuffer {
     let W = tex.width, H = tex.height
     let win = Int(jsRound(Double(H) * 1.5))
     if W < win * 2 { return tex }
@@ -67,7 +67,7 @@ private func flattenShading(_ tex: PixelBuffer) -> PixelBuffer {
 }
 
 /// Cross-fades the tile end into its start so repeats show fewer seams.
-private func seamlessTile(_ tile: PixelBuffer) -> PixelBuffer {
+func seamlessTile(_ tile: PixelBuffer) -> PixelBuffer {
     let W = tile.width, H = tile.height
     let b = max(2, Int(jsRound(Double(W) * 0.14)))
     if W - b < 8 { return tile }
@@ -91,13 +91,80 @@ public struct Strip: Sendable {
     public var image: PixelBuffer
     /// Strip pixels per cm of strap length.
     public var pxPerCm: Double
+    /// Identifies the inputs this strip was built from (strap, texture, lighting, length). Equal values mean equal images.
+    public var signature: Int
+}
+
+/// Caches, like `cache` / `tiles` in texture.ts: the length independent texture and the finished strips.
+private final class StripCache: @unchecked Sendable {
+    static let shared = StripCache()
+    private let lock = NSLock()
+    private var prepared: [(key: Int, tex: PixelBuffer)] = []
+    private var strips: [(key: Int, strip: Strip)] = []
+
+    func prepared(_ key: Int) -> PixelBuffer? {
+        lock.lock(); defer { lock.unlock() }
+        return prepared.first { $0.key == key }?.tex
+    }
+
+    func storePrepared(_ key: Int, _ tex: PixelBuffer) {
+        lock.lock(); defer { lock.unlock() }
+        prepared.removeAll { $0.key == key }
+        prepared.append((key, tex))
+        if prepared.count > 6 { prepared.removeFirst() }
+    }
+
+    func strip(_ key: Int) -> Strip? {
+        lock.lock(); defer { lock.unlock() }
+        return strips.first { $0.key == key }?.strip
+    }
+
+    func storeStrip(_ key: Int, _ strip: Strip) {
+        lock.lock(); defer { lock.unlock() }
+        strips.removeAll { $0.key == key }
+        strips.append((key, strip))
+        if strips.count > 4 { strips.removeFirst() }
+    }
+}
+
+/// Cheap fingerprint of the texture pixels (dimensions plus a sparse byte sample).
+private func textureFingerprint(_ t: PixelBuffer) -> Int {
+    var h = Hasher()
+    h.combine(t.width)
+    h.combine(t.height)
+    var i = 0
+    while i < t.data.count {
+        h.combine(t.data[i])
+        i += 997
+    }
+    return h.finalize()
 }
 
 /// Strip image for a strap of `totalCm` overall length. `texture` is the straightened strap (long side horizontal).
 public func buildStrip(strap: Strap, texture: PixelBuffer, totalCm: Double, ambient: RGB?) -> Strip {
     let (gain, warm) = lightCorrection(strap: strap, ambient: ambient)
-    var tex = corrected(texture, gain, warm)
-    if strap.mode != .stretch { tex = seamlessTile(flattenShading(tex)) }
+    var base = Hasher()
+    base.combine(strap.id)
+    base.combine(strap.mode == .stretch)
+    base.combine(gain)
+    base.combine(warm)
+    base.combine(textureFingerprint(texture))
+    let prepKey = base.finalize()
+    var full = Hasher()
+    full.combine(prepKey)
+    full.combine(strap.widthCm)
+    full.combine(totalCm)
+    let key = full.finalize()
+    if let hit = StripCache.shared.strip(key) { return hit }
+
+    var tex: PixelBuffer
+    if let p = StripCache.shared.prepared(prepKey) {
+        tex = p
+    } else {
+        tex = corrected(texture, gain, warm)
+        if strap.mode != .stretch { tex = seamlessTile(flattenShading(tex)) }
+        StripCache.shared.storePrepared(prepKey, tex)
+    }
     var pxPerCm = stripHeight / strap.widthCm
     var W = (totalCm * pxPerCm).rounded(.up)
     if W > maxStripWidth {
@@ -117,5 +184,7 @@ public func buildStrip(strap: Strap, texture: PixelBuffer, totalCm: Double, ambi
             x += tw
         }
     }
-    return Strip(image: canvas, pxPerCm: pxPerCm)
+    let out = Strip(image: canvas, pxPerCm: pxPerCm, signature: key)
+    StripCache.shared.storeStrip(key, out)
+    return out
 }

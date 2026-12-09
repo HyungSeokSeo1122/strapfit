@@ -22,6 +22,8 @@ let BACKUP_NUDGE_AT = 3
 
 @MainActor
 final class AppModel: ObservableObject {
+    /// Pending debounced meta writes per strap id (see updateStrap).
+    private var strapSaveTasks: [String: Task<Void, Never>] = [:]
     @Published var guitars: [LoadedGuitar] = []
     @Published var straps: [LoadedStrap] = []
     @Published var failed = 0
@@ -183,6 +185,7 @@ final class AppModel: ObservableObject {
 
     func deleteStrap(_ id: String) async -> Bool {
         do {
+            strapSaveTasks[id]?.cancel()
             try await Library.shared.deleteStrap(id: id)
             straps.removeAll { $0.id == id }
             if settings.strapId == id { settings.strapId = nil }
@@ -196,6 +199,7 @@ final class AppModel: ObservableObject {
     func deleteAll() async -> Bool {
         var ok = true
         for id in await Library.shared.guitarIds() { if (try? await Library.shared.deleteGuitar(id: id)) == nil { ok = false } }
+        strapSaveTasks.values.forEach { $0.cancel() }
         for id in await Library.shared.strapIds() { if (try? await Library.shared.deleteStrap(id: id)) == nil { ok = false } }
         SettingsStore.clear()
         settings = .default
@@ -203,7 +207,8 @@ final class AppModel: ObservableObject {
         return ok
     }
 
-    /// Persists a strap whose brightness/warmth changed (web: onStrapChange).
+    /// Applies a strap whose brightness/warmth changed (web: onStrapChange). The memory update is immediate and ordered
+    /// (callers run on the main actor); the disk write is debounced and only touches meta.json, so the latest value wins.
     func updateStrap(_ s: Strap) async {
         if sampleMode {
             if let i = sampleStraps.firstIndex(where: { $0.id == s.id }) { sampleStraps[i].strap = s }
@@ -211,8 +216,11 @@ final class AppModel: ObservableObject {
         }
         guard let i = straps.firstIndex(where: { $0.id == s.id }) else { return }
         straps[i].strap = s
-        if let f = await Library.shared.strapFiles(id: s.id) {
-            do { try await Library.shared.saveStrap(s, texture: f.texture, source: f.source) } catch { show(tr("library.saveError"), error: true) }
+        strapSaveTasks[s.id]?.cancel()
+        strapSaveTasks[s.id] = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            if Task.isCancelled { return }
+            do { try await Library.shared.saveStrapMeta(s) } catch { self?.show(tr("library.saveError"), error: true) }
         }
     }
 }
