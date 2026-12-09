@@ -93,12 +93,12 @@ struct CropStep: View {
         }
         if mode == .adjust, let q = shown, q.count == 4 {
             let pts = q.map(view.toScreen)
-            var dim = Path(CGRect(origin: .zero, size: size))
+            var dim = SwiftUI.Path(CGRect(origin: .zero, size: size))
             dim.move(to: pts[0])
             for i in stride(from: 3, through: 0, by: -1) { dim.addLine(to: pts[i]) }
             dim.closeSubpath()
             gc.fill(dim, with: .color(.black.opacity(0.45)), style: FillStyle(eoFill: true))
-            var outline = Path()
+            var outline = SwiftUI.Path()
             outline.move(to: pts[0])
             pts.dropFirst().forEach { outline.addLine(to: $0) }
             outline.closeSubpath()
@@ -107,7 +107,7 @@ struct CropStep: View {
             for i in 0..<4 { minSide = min(minSide, hypot(pts[(i + 1) % 4].x - pts[i].x, pts[(i + 1) % 4].y - pts[i].y)) }
             let rad = max(5, min(10, minSide / 4))
             for c in pts {
-                let dot = Path(ellipseIn: CGRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2))
+                let dot = SwiftUI.Path(ellipseIn: CGRect(x: c.x - rad, y: c.y - rad, width: rad * 2, height: rad * 2))
                 gc.fill(dot, with: .color(.white.opacity(0.9)))
                 gc.stroke(dot, with: .color(accent), lineWidth: 3)
             }
@@ -115,24 +115,24 @@ struct CropStep: View {
         var tracing = false
         if case .trace? = drag { tracing = true }
         if mode == .traced, let p = path, !tracing {
-            var line = Path()
+            var line = SwiftUI.Path()
             for (i, c) in p.pts.map(view.toScreen).enumerated() { if i == 0 { line.move(to: c) } else { line.addLine(to: c) } }
             gc.drawLayer { layer in
-                layer.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.black.opacity(0.45)))
-                layer.stroke(line, with: .color(accent), style: StrokeStyle(lineWidth: p.width * view.s + 4, lineCap: .butt, lineJoin: .round))
+                layer.fill(SwiftUI.Path(CGRect(origin: .zero, size: size)), with: .color(.black.opacity(0.45)))
+                layer.stroke(line, with: .color(accent), style: SwiftUI.StrokeStyle(lineWidth: p.width * view.s + 4, lineCap: .butt, lineJoin: .round))
                 layer.blendMode = .destinationOut
-                layer.stroke(line, with: .color(.black), style: StrokeStyle(lineWidth: p.width * view.s, lineCap: .butt, lineJoin: .round))
+                layer.stroke(line, with: .color(.black), style: SwiftUI.StrokeStyle(lineWidth: p.width * view.s, lineCap: .butt, lineJoin: .round))
             }
         }
         if case .trace(let pts)? = drag {
-            var line = Path()
+            var line = SwiftUI.Path()
             for (i, c) in pts.map(view.toScreen).enumerated() { if i == 0 { line.move(to: c) } else { line.addLine(to: c) } }
-            gc.stroke(line, with: .color(accent), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            gc.stroke(line, with: .color(accent), style: SwiftUI.StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
         }
         if case .box(let start, _, let cur)? = drag {
             let a = view.toScreen(start), b = view.toScreen(cur)
             let r = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y))
-            gc.stroke(Path(r), with: .color(accent), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+            gc.stroke(SwiftUI.Path(r), with: .color(accent), style: SwiftUI.StrokeStyle(lineWidth: 2, dash: [6, 4]))
         }
     }
 

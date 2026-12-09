@@ -77,8 +77,8 @@ struct PinsStep: View {
 
                 if mount == .pins, both, let snap = snappedTop, let top = pins.top, hypot(snap.x - top.x, snap.y - top.y) > 2 {
                     let c = view.toScreen(snap)
-                    gc.stroke(Path(ellipseIn: CGRect(x: c.x - 11, y: c.y - 11, width: 22, height: 22)), with: .color(.white),
-                              style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                    gc.stroke(SwiftUI.Path(ellipseIn: CGRect(x: c.x - 11, y: c.y - 11, width: 22, height: 22)), with: .color(.white),
+                              style: SwiftUI.StrokeStyle(lineWidth: 2, dash: [4, 3]))
                 }
                 let shownBottom = dragging == .bottom && probe != nil ? Pt(Double(probe!.content.x), Double(probe!.content.y)) : pins.bottom
                 let shownTop = dragging == .top && probe != nil ? Pt(Double(probe!.content.x), Double(probe!.content.y)) : pins.top
@@ -118,7 +118,7 @@ struct PinsStep: View {
         // Before both are set we do not know which is which: plain gray dot.
         let c = view.toScreen(q)
         let fill: SwiftUI.Color = both ? color : SwiftUI.Color(white: 0.53)
-        let dot = Path(ellipseIn: CGRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18))
+        let dot = SwiftUI.Path(ellipseIn: CGRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18))
         gc.fill(dot, with: .color(fill))
         gc.stroke(dot, with: .color(.white), lineWidth: 2)
         if both {
