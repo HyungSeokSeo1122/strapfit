@@ -17,3 +17,7 @@ npm install
 node scripts/fetch-bg-model.mjs   # 배경 제거 모델 파일 받기 (약 56MB)
 npm run dev
 ```
+
+## iOS 앱 (SwiftUI)
+
+웹앱을 SwiftUI로 다시 만든 네이티브 iOS 앱이 [`ios/`](ios/README.md)에 있습니다. 빌드 방법은 [ios/README.md](ios/README.md)를 보세요.
