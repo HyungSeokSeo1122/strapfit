@@ -82,12 +82,12 @@ struct PinsStep: View {
                 }
                 let shownBottom = dragging == .bottom && probe != nil ? Pt(Double(probe!.content.x), Double(probe!.content.y)) : pins.bottom
                 let shownTop = dragging == .top && probe != nil ? Pt(Double(probe!.content.x), Double(probe!.content.y)) : pins.top
-                marker(&gc, view, shownBottom, tr("setup.pins.labelBottom"), Color(red: 0xe0 / 255, green: 0x70 / 255, blue: 0x3f / 255))
+                marker(&gc, view, shownBottom, tr("setup.pins.labelBottom"), SwiftUI.Color(red: 0xe0 / 255, green: 0x70 / 255, blue: 0x3f / 255))
                 marker(&gc, view, shownTop, tr(mount == .headstock ? "setup.pins.labelHead" : "setup.pins.labelTop"),
-                       Color(red: 0x3f / 255, green: 0x8f / 255, blue: 0xe0 / 255))
+                       SwiftUI.Color(red: 0x3f / 255, green: 0x8f / 255, blue: 0xe0 / 255))
                 if let pr = probe {
-                    let color: Color = !both ? Color(white: 0.53) : dragging == .top ? Color(red: 0x3f / 255, green: 0x8f / 255, blue: 0xe0 / 255)
-                        : Color(red: 0xe0 / 255, green: 0x70 / 255, blue: 0x3f / 255)
+                    let color: SwiftUI.Color = !both ? SwiftUI.Color(white: 0.53) : dragging == .top ? SwiftUI.Color(red: 0x3f / 255, green: 0x8f / 255, blue: 0xe0 / 255)
+                        : SwiftUI.Color(red: 0xe0 / 255, green: 0x70 / 255, blue: 0x3f / 255)
                     drawLoupe(&gc, image: img, view: view, screen: pr.screen, content: pr.content, color: color)
                 }
             }
@@ -113,11 +113,11 @@ struct PinsStep: View {
         }
     }
 
-    private func marker(_ gc: inout GraphicsContext, _ view: PanZoom, _ q: Pt?, _ label: String, _ color: Color) {
+    private func marker(_ gc: inout GraphicsContext, _ view: PanZoom, _ q: Pt?, _ label: String, _ color: SwiftUI.Color) {
         guard let q else { return }
         // Before both are set we do not know which is which: plain gray dot.
         let c = view.toScreen(q)
-        let fill: Color = both ? color : Color(white: 0.53)
+        let fill: SwiftUI.Color = both ? color : SwiftUI.Color(white: 0.53)
         let dot = Path(ellipseIn: CGRect(x: c.x - 9, y: c.y - 9, width: 18, height: 18))
         gc.fill(dot, with: .color(fill))
         gc.stroke(dot, with: .color(.white), lineWidth: 2)
