@@ -316,7 +316,7 @@ struct FittingView: View {
                 ForEach(SOLID_PRESETS, id: \.id) { p in
                     let on = settings.outfit == .solid(color: p.color)
                     Circle().fill(color(hex: p.color)).frame(width: 34, height: 34)
-                        .overlay(Circle().stroke(on ? Theme.accent : Color.white.opacity(0.25), lineWidth: on ? 3 : 1))
+                        .overlay(Circle().stroke(on ? Theme.accent : SwiftUI.Color.white.opacity(0.25), lineWidth: on ? 3 : 1))
                         .onTapGesture { model.cur.outfit = .solid(color: p.color) }
                         .accessibilityLabel(tr("fitting.colors.\(p.id)"))
                 }
@@ -333,13 +333,13 @@ struct FittingView: View {
 
     // MARK: Helpers
 
-    private func color(hex: String) -> Color {
+    private func color(hex: String) -> SwiftUI.Color {
         let v = hex.dropFirst()
         guard v.count == 6, let n = UInt32(v, radix: 16) else { return .gray }
-        return Color(red: Double((n >> 16) & 255) / 255, green: Double((n >> 8) & 255) / 255, blue: Double(n & 255) / 255)
+        return SwiftUI.Color(red: Double((n >> 16) & 255) / 255, green: Double((n >> 8) & 255) / 255, blue: Double(n & 255) / 255)
     }
 
-    private func hexString(_ c: Color) -> String {
+    private func hexString(_ c: SwiftUI.Color) -> String {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         UIColor(c).getRed(&r, green: &g, blue: &b, alpha: &a)
         return String(format: "#%02x%02x%02x", Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))

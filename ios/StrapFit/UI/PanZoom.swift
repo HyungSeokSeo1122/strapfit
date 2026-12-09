@@ -61,7 +61,7 @@ final class PanZoom: ObservableObject {
 
 /// Checker background drawn in screen space.
 func drawChecker(_ gc: inout GraphicsContext, size: CGSize) {
-    gc.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: 0.30)))
+    gc.fill(Path(CGRect(origin: .zero, size: size)), with: .color(SwiftUI.Color(white: 0.30)))
     let cell: CGFloat = 14
     var dark = Path()
     var y: CGFloat = 0
@@ -75,7 +75,7 @@ func drawChecker(_ gc: inout GraphicsContext, size: CGSize) {
         y += cell
         row += 1
     }
-    gc.fill(dark, with: .color(Color(white: 0.24)))
+    gc.fill(dark, with: .color(SwiftUI.Color(white: 0.24)))
 }
 
 /// Draws `image` (content coordinates 0..w, 0..h) under the view transform.
@@ -86,14 +86,14 @@ func drawContent(_ gc: inout GraphicsContext, image: GraphicsContext.ResolvedIma
 
 /// Magnifier above the finger. Port of src/ui/loupe.ts.
 func drawLoupe(_ gc: inout GraphicsContext, image: GraphicsContext.ResolvedImage, view: PanZoom,
-               screen: CGPoint, content: CGPoint, color: Color) {
+               screen: CGPoint, content: CGPoint, color: SwiftUI.Color) {
     let R: CGFloat = 56, zoom: CGFloat = 3, offset: CGFloat = 96
     let cx = screen.x
     let cy = max(R + 8, screen.y - offset)
     let circle = Path(ellipseIn: CGRect(x: cx - R, y: cy - R, width: R * 2, height: R * 2))
     gc.drawLayer { layer in
         layer.clip(to: circle)
-        layer.fill(circle, with: .color(Color(red: 0x2e / 255, green: 0x2c / 255, blue: 0x2a / 255)))
+        layer.fill(circle, with: .color(SwiftUI.Color(red: 0x2e / 255, green: 0x2c / 255, blue: 0x2a / 255)))
         let z = view.s * zoom
         layer.draw(image, in: CGRect(x: cx - content.x * z, y: cy - content.y * z, width: image.size.width * z, height: image.size.height * z))
     }
