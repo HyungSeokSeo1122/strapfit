@@ -1,0 +1,4 @@
+"NSCameraUsageDescription" = "StrapFit uses the camera to take photos of your guitar and straps. Photos are processed only on this device.";
+"NSPhotoLibraryUsageDescription" = "StrapFit uses your photo library so you can pick photos of your guitar and straps. Photos are processed only on this device.";
+"CFBundleDisplayName" = "StrapFit";
+"NSPhotoLibraryAddUsageDescription" = "Used to save the images you make to your photo library.";
