@@ -9,9 +9,10 @@ enum ToolPhase { case start, move, end, cancel }
 /// View transform: screen = s * content + (tx, ty), in points.
 @MainActor
 final class PanZoom: ObservableObject {
-    private(set) var s: CGFloat = 1
-    private(set) var tx: CGFloat = 0
-    private(set) var ty: CGFloat = 0
+    // Read from Canvas draw closures (nonisolated). Mutated only on the main actor.
+    nonisolated(unsafe) private(set) var s: CGFloat = 1
+    nonisolated(unsafe) private(set) var tx: CGFloat = 0
+    nonisolated(unsafe) private(set) var ty: CGFloat = 0
     private(set) var viewSize: CGSize = .zero
     let content: CGSize
     let fitRect: CGRect
@@ -61,9 +62,9 @@ final class PanZoom: ObservableObject {
 
 /// Checker background drawn in screen space.
 func drawChecker(_ gc: inout GraphicsContext, size: CGSize) {
-    gc.fill(Path(CGRect(origin: .zero, size: size)), with: .color(SwiftUI.Color(white: 0.30)))
+    gc.fill(SwiftUI.Path(CGRect(origin: .zero, size: size)), with: .color(SwiftUI.Color(white: 0.30)))
     let cell: CGFloat = 14
-    var dark = Path()
+    var dark = SwiftUI.Path()
     var y: CGFloat = 0
     var row = 0
     while y < size.height {
@@ -90,7 +91,7 @@ func drawLoupe(_ gc: inout GraphicsContext, image: GraphicsContext.ResolvedImage
     let R: CGFloat = 56, zoom: CGFloat = 3, offset: CGFloat = 96
     let cx = screen.x
     let cy = max(R + 8, screen.y - offset)
-    let circle = Path(ellipseIn: CGRect(x: cx - R, y: cy - R, width: R * 2, height: R * 2))
+    let circle = SwiftUI.Path(ellipseIn: CGRect(x: cx - R, y: cy - R, width: R * 2, height: R * 2))
     gc.drawLayer { layer in
         layer.clip(to: circle)
         layer.fill(circle, with: .color(SwiftUI.Color(red: 0x2e / 255, green: 0x2c / 255, blue: 0x2a / 255)))
@@ -98,7 +99,7 @@ func drawLoupe(_ gc: inout GraphicsContext, image: GraphicsContext.ResolvedImage
         layer.draw(image, in: CGRect(x: cx - content.x * z, y: cy - content.y * z, width: image.size.width * z, height: image.size.height * z))
     }
     gc.stroke(circle, with: .color(.white), lineWidth: 3)
-    var cross = Path()
+    var cross = SwiftUI.Path()
     cross.move(to: CGPoint(x: cx - 10, y: cy))
     cross.addLine(to: CGPoint(x: cx + 10, y: cy))
     cross.move(to: CGPoint(x: cx, y: cy - 10))

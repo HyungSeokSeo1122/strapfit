@@ -46,7 +46,7 @@ struct CutoutStep: View {
                     }
                     if let c = cursor, editor.hasMask {
                         let r = CGFloat(brush)
-                        gc.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
+                        gc.stroke(SwiftUI.Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
                                   with: .color(tool == .erase ? .red : .green), lineWidth: 2)
                     }
                 }
